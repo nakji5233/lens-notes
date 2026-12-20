@@ -31,9 +31,9 @@ details{margin-top:10px}summary{cursor:pointer}details p{margin-top:6px}.copy{di
 @media(max-width:760px){main{width:90%}section{display:block}article,article+article{padding:16px 0 20px;border:none}article+article{border-top:2px solid var(--ink)}.brand span{display:none}.intro{padding:28px 0 16px}.intro p{max-width:none}.art{position:relative;display:block;margin:-5px 0 -16px auto;width:65%;max-width:260px}header{flex-wrap:wrap;gap:8px;padding:12px 0}nav{gap:14px}.print{padding:9px 12px}.brand{font-size:22px}button{font-size:13px}.row{flex-wrap:wrap;gap:5px}textarea{min-height:145px}h1{font-size:36px}}
 @media(forced-colors:active){textarea,textarea::placeholder{-webkit-text-fill-color:currentColor!important;caret-color:auto!important}}
 @media print{nav,button,.intro,textarea,details{display:none}section{display:grid}main{width:100%}.copy{display:block;white-space:pre-wrap;overflow-wrap:anywhere}aside{break-inside:avoid}article+article{border-top:0}}
-</style></head>
+#stats{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}#stats button{margin-right:20px;text-decoration:underline} @media print{#stats{display:none}}</style></head>
 <body><main><header><div class="brand"><svg width="34" height="34" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="19" fill="#a93623"/><g stroke="#f7f5ee" stroke-width="1.5" fill="none"><path transform="rotate(0)" d="M-4 -7H14"/><path transform="rotate(60)" d="M-4 -7H14"/><path transform="rotate(120)" d="M-4 -7H14"/><path transform="rotate(180)" d="M-4 -7H14"/><path transform="rotate(240)" d="M-4 -7H14"/><path transform="rotate(300)" d="M-4 -7H14"/></g></svg>Lens Notes <span lang="ja">写真帖</span></div>
-<nav><button onclick="demo()">Try examples</button><button class="print" onclick="window.print()">Print / PDF</button></nav></header>
+<nav><button onclick="demo()">Try examples</button><button class="print" onclick="window.print()">Print / PDF</button></nav></header><div id="stats" hidden><span id="statinfo">Share optional usage stats with Umami? It processes your IP and browser details to estimate visitors and country. We count page views, Reddit referrals and use of the tool. Listing text stays here.</span> <button id="yesstats">Allow</button><button id="nostats">No thanks</button></div>
 <div class="intro"><h1>Compare lens listings</h1><p>Paste a Japanese lens description to see what the seller says about fungus, haze and testing. Compare two listings offline.</p>
 <svg class="art" viewBox="0 0 460 164" aria-hidden="true"><defs>
 <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse"><path stroke="#23465a" stroke-width="1" d="M0 1H4"/></pattern></defs>
@@ -130,7 +130,7 @@ function show(id){
 }
 function clearOne(id){el(id).value='';show(id);el(id).focus()}
 function ask(){return !(el('a').value||el('b').value)||confirm('Replace the text in both fields?')}
-function fill(a,b){el('a').value=a;el('b').value=b;show('a');show('b')}
+function fill(a,b){window.dispatchEvent(new Event("lens-reset"));el('a').value=a;el('b').value=b;show('a');show('b')}
 function demo(){if(ask())fill('外観は美品です。\nカビなし。\nクモリはありません。\n動作は未確認です。','カビ・くもりがあります。\n外装に小傷があります。\n返品不可。')}
 function resetAll(){if(ask())fill('','')}
 for(const id of ['a','b']){el(id).oninput=()=>show(id);show(id)}
@@ -141,5 +141,49 @@ if(owner && /^[a-z0-9_-]+$/i.test(repo)){
  el('report').href='https://github.com/'+owner[1]+'/'+repo+'/issues/new'
  el('feedback').hidden=false
 }
+;(()=>{
+ const website='a9503e70-2766-4980-9a4b-ddb35c0881cc'
+ const loc=window.location
+ if(!/^https:$/.test(loc.protocol)||!/^nakji5233\.github\.io$/i.test(loc.hostname)||!/^\/lens-notes\/(index\.html)?$/.test(loc.pathname))return
+ const panel=el('stats'),status=el('statinfo')
+ panel.hidden=false
+ let allowed=false,asked=false,fromReddit=false
+ try{fromReddit=/(^|\.)reddit\.com$|^redd\.it$/i.test(new URL(document.referrer).hostname)}catch{}
+ const tagged=new URLSearchParams(loc.search).get('utm_source')==='reddit'
+ const entry='/lens-notes/'+(tagged||fromReddit?'?utm_source=reddit':'')
+ function unavailable(){if(allowed)status.textContent='Stats unavailable. The comparison still works.'}
+ function send(name){
+  if(!allowed)return
+  const payload={website,hostname:loc.hostname,title:'Lens Notes',url:entry,referrer:fromReddit?'https://www.reddit.com/':''}
+  if(name)payload.name=name
+  try{fetch('https://gateway.umami.is/api/send',{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'event',payload}),keepalive:true}).then(res=>{if(!res.ok)unavailable()}).catch(unavailable)}catch{unavailable()}
+ }
+ el('yesstats').onclick=()=>{
+  if(asked)return
+  asked=allowed=true;status.textContent='Usage stats on for this page.';send()
+  el('yesstats').hidden=true;el('nostats').textContent='Stop sharing'
+ }
+ el('nostats').onclick=()=>{asked=true;allowed=false;panel.hidden=true}
+ if(navigator.globalPrivacyControl||navigator.doNotTrack==='1'){panel.hidden=true;return}
+ const used=new Set()
+ for(const id of ['a','b']){
+  const field=el(id)
+  let timer
+  field.addEventListener('input',event=>{
+   clearTimeout(timer)
+   if(!allowed||!event.isTrusted||event.isComposing)return
+   const valid=()=>field.value.trim().length>=3&&/[ぁ-ヿ一-龯ｦ-ﾟ]/.test(field.value)
+   if(!valid()||used.has(id))return
+   timer=setTimeout(()=>{
+    if(!allowed||!valid()||used.has(id))return
+    used.add(id)
+    if(used.size===1)send('tool_used')
+    send('listing_analyzed')
+   },1200)
+  })
+ }
+ window.addEventListener('lens-reset',()=>{clearTimeoutSafe()})
+ function clearTimeoutSafe(){for(const id of ['a','b'])el(id).dispatchEvent(new Event('input'))}
+})()
 </script>
 </body></html>
