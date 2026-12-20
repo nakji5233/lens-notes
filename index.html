@@ -151,39 +151,92 @@ if(owner && /^[a-z0-9_-]+$/i.test(repo)){
  try{fromReddit=/(^|\.)reddit\.com$|^redd\.it$/i.test(new URL(document.referrer).hostname)}catch{}
  const tagged=new URLSearchParams(loc.search).get('utm_source')==='reddit'
  const entry='/lens-notes/'+(tagged||fromReddit?'?utm_source=reddit':'')
- function unavailable(){if(allowed)status.textContent='Stats unavailable. The comparison still works.'}
- function send(name){
+ const debug=new URLSearchParams(loc.search).get('check')==='2'
+ const log=document.createElement('div'),test=document.createElement('button')
+ function note(msg){
+  if(!debug)return
+  const row=document.createElement('div')
+  row.textContent=msg;log.append(row)
+ }
+ if(debug){
+  log.style.cssText='font:14px/1.6 monospace;padding:10px;background:#fff;color:#183747;overflow-wrap:anywhere'
+  log.setAttribute('aria-live','polite')
+  test.textContent='Run test • テスト実行'
+  test.hidden=true
+  panel.after(log);log.append(test)
+  note('Lens Notes v2 ｜ 計測チェック　Allow で開始。テストも集計されます。')
+ }
+ let queue=Promise.resolve()
+ function send(name=''){
   if(!allowed)return
+  const label=name||'page_view'
   const payload={website,hostname:loc.hostname,title:'Lens Notes',url:entry,referrer:fromReddit?'https://www.reddit.com/':''}
   if(name)payload.name=name
-  try{fetch('https://gateway.umami.is/api/send',{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'event',payload}),keepalive:true}).then(res=>{if(!res.ok)unavailable()}).catch(unavailable)}catch{unavailable()}
+  if(debug)payload.tag='diagnostic'
+  queue=queue.then(async()=>{
+   if(!allowed)return
+   note(label+' ｜ 送信中')
+   const controller=new AbortController()
+   const t=setTimeout(()=>controller.abort(),9000)
+   try{
+    const res=await fetch('https://gateway.umami.is/api/send',{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'event',payload}),signal:controller.signal,keepalive:true})
+    const data=await res.json().catch(()=>null)
+    const rejected=!res.ok||data?.error||data?.disabled||data?.ignored
+    note(label+' ｜ HTTP '+res.status+(rejected?' エラー / 対象外':data?.sessionId?' 応答あり':' 応答あり・集計は未確認'))
+    if(rejected&&allowed)status.textContent='Stats unavailable. The comparison still works.'
+   }catch(e){
+    note(label+(e.name==='AbortError'?' ｜ タイムアウト':' ｜ 通信失敗'))
+    if(allowed)status.textContent='Stats unavailable. The comparison still works.'
+   }finally{clearTimeout(t)}
+  })
+ }
+ if(navigator.globalPrivacyControl||navigator.doNotTrack==='1'){
+  panel.hidden=true;note('追跡拒否が有効なため計測は停止中です。');return
+ }
+ const used=new Set(),pending=new Map(),changed=new Set()
+ function cancel(id){clearTimeout(pending.get(id));pending.delete(id)}
+ function reset(){for(const id of ['a','b'])cancel(id);changed.clear()}
+ window.addEventListener('lens-reset',reset)
+ const valid=id=>el(id).value.trim().length>=3&&/[ぁ-ヿ一-龯ｦ-ﾟ]/.test(el(id).value)
+ function record(id){
+  cancel(id)
+  if(!allowed||used.has(id)||!changed.has(id)||!valid(id))return
+  used.add(id);note('入力判定 OK ｜ '+id.toUpperCase())
+  if(used.size===1)send('tool_used')
+  send('listing_analyzed')
+ }
+ function schedule(id){
+  cancel(id)
+  if(!allowed||used.has(id)||!valid(id))return
+  pending.set(id,setTimeout(()=>record(id),1200))
+ }
+ for(const id of ['a','b']){
+  const field=el(id)
+  for(const event of ['input','compositionend','change']){
+   field.addEventListener(event,e=>{
+    if(!e.isTrusted)return
+    changed.add(id);cancel(id)
+    if(!e.isComposing)schedule(id)
+   })
+  }
+  field.addEventListener('blur',()=>{if(pending.has(id))record(id)})
  }
  el('yesstats').onclick=()=>{
   if(asked)return
   asked=allowed=true;status.textContent='Usage stats on for this page.';send()
   el('yesstats').hidden=true;el('nostats').textContent='Stop sharing'
+  test.hidden=!debug
+  for(const id of changed)schedule(id)
  }
- el('nostats').onclick=()=>{asked=true;allowed=false;panel.hidden=true}
- if(navigator.globalPrivacyControl||navigator.doNotTrack==='1'){panel.hidden=true;return}
- const used=new Set()
- for(const id of ['a','b']){
-  const field=el(id)
-  let timer
-  field.addEventListener('input',event=>{
-   clearTimeout(timer)
-   if(!allowed||!event.isTrusted||event.isComposing)return
-   const valid=()=>field.value.trim().length>=3&&/[ぁ-ヿ一-龯ｦ-ﾟ]/.test(field.value)
-   if(!valid()||used.has(id))return
-   timer=setTimeout(()=>{
-    if(!allowed||!valid()||used.has(id))return
-    used.add(id)
-    if(used.size===1)send('tool_used')
-    send('listing_analyzed')
-   },1200)
-  })
+ el('nostats').onclick=()=>{asked=true;allowed=false;panel.hidden=true;test.hidden=true;reset();note('計測停止')}
+ test.onclick=()=>{
+  if(!debug||!allowed||test.disabled)return
+  if(el('a').value||el('b').value||used.size){note('入力済みです。テスト専用の新しいタブで開いてください。');return}
+  test.disabled=true
+  fill('カビなし','カビあり')
+  for(const id of ['a','b']){changed.add(id);record(id)}
+  note('テスト用の入力です。手入力の検出は別途確認が必要です。')
  }
- window.addEventListener('lens-reset',()=>{clearTimeoutSafe()})
- function clearTimeoutSafe(){for(const id of ['a','b'])el(id).dispatchEvent(new Event('input'))}
 })()
 </script>
 </body></html>
