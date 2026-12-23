@@ -72,7 +72,7 @@ details{margin-top:10px}summary{cursor:pointer}details p{margin-top:6px}.copy{di
 <div id="sellerTip" hidden><span class="kicker" id="tipLabel"></span><strong id="tipEN"></strong><p lang="ja" id="tipJA"></p></div>
 <div class="kitrow"><div><span class="kicker">LENS NOTES &nbsp; / &nbsp; OPTIONAL PAID GUIDE</span><h2>Japanese Used Lens Buyer’s Kit</h2>
 <p>Look up 100 terms, copy 30 questions in Japanese and compare the full cost of three lenses in Excel.</p></div>
-<div class="kitlinks"><a id="kitpreview" target="_blank" rel="noopener noreferrer" href="LensNotes-Preview.pdf">Free sample · 4-page PDF ↗</a><a class="kitbuy" id="kitbuy" target="_blank" rel="noopener noreferrer" href="https://bigup.gumroad.com/l/japanese-lens-kit">View price on Gumroad ↗</a></div></div></div><div class="reading"><h2>Japanese lens buying guides</h2><div class="links"><a href="lens-fungus.html"><small>01 / FUNGUS & HAZE</small>カビ and クモリ ↗</a><a href="untested-lens.html"><small>02 / UNTESTED & JUNK</small>動作未確認 vs. ジャンク ↗</a><a href="lens-dust.html"><small>03 / DUST & SCRATCHES</small>チリ vs. キズ ↗</a></div></div><footer>Free tool · Listing text is processed locally and never sent by this tool. &nbsp; <button onclick="resetAll()">Clear both</button>
+<div class="kitlinks"><a id="kitpreview" target="_blank" rel="noopener noreferrer" href="LensNotes-Preview.pdf">Free sample · 4-page PDF ↗</a><a class="kitbuy" id="kitbuy" target="_blank" rel="noopener noreferrer" href="https://bigup.gumroad.com/l/japanese-lens-kit">View price on Gumroad ↗</a></div></div></div><div class="reading"><h2>Japanese lens buying guides</h2><div class="links"><a href="lens-fungus.html"><small>01 / FUNGUS & HAZE</small>カビ and クモリ ↗</a><a href="untested-lens.html"><small>02 / UNTESTED & JUNK</small>動作未確認 vs. ジャンク ↗</a><a href="lens-dust.html"><small>03 / DUST & SCRATCHES</small>チリ vs. キズ ↗</a><a href="lens-haze.html"><small>04 / BACKLIGHT</small>Does haze affect photos? ↗</a><a href="japanese-lens-grades.html"><small>05 / SELLER GRADES</small>EXC+5 vs. Near Mint ↗</a></div></div><footer>Free tool · Listing text is processed locally and never sent by this tool. &nbsp; <button onclick="resetAll()">Clear both</button>
 <details open><summary>How to read the notes</summary><p>“Check context” means the wording is unclear. Haze is cloudiness inside a lens. Fungus is fungal growth on optical surfaces. Element separation means bonded glass elements may be coming apart. These are keyword matches, not a condition assessment. Negation and complex wording can be missed. No match means unknown. Check the original description, photos and seller terms. Examples are fictional.</p></details><details><summary>Report a missed phrase</summary><p>Which term was unclear? Give a short, fictional example. Please leave out names, links and private details. You can reply to whoever shared this tool.</p><p id="feedback" hidden>GitHub issues are public. <a id="report" target="_blank" rel="noopener noreferrer">Open a public issue on GitHub ↗</a></p></details></footer></main>
 <script>
 const rules=[
@@ -123,6 +123,8 @@ function analyze(s){
  for(const original of s.split(/[。！!\n；;]/).map(t=>t.trim()).filter(Boolean)){
  const line=original.normalize('NFKC')
  const states=interpret(line)||[]
+ const notes=[[/撮影に影響|通常撮影|逆光|白っぽく/,'Shooting conditions','Check what was tested and ask for a backlit photo.'],[/外観|美品|鏡筒|スレ/,'Appearance','Compare the barrel and glass separately.'],[/光学系|後玉/,'Optics','Check the description of the glass and ask for a close-up.'],[/絞り動作/,'Aperture test','Check whether the blades were tested at several settings.']]
+ for(const [pattern,name,tip] of notes)if(pattern.test(line))out.push({name,tip,line:original,status:'Check context',cl:'',note:true})
  rules.forEach(([pattern,name,tip],i)=>{
  if(!new RegExp(pattern).test(line))return
  const relevant=states.filter(([n])=>n===i)
@@ -139,7 +141,7 @@ const suggestions=[["Do you see fungus or haze under bright light?", "強い光�
 const kitHits={a:[],b:[]}
 function updateKit(id,hits){
  kitHits[id]=hits
- const options=['a','b'].flatMap(key=>kitHits[key].filter(h=>h.cl!=='no').map(h=>({key,h})))
+ const options=['a','b'].flatMap(key=>kitHits[key].filter(h=>!h.note&&h.cl!=='no').map(h=>({key,h})))
  const pick=options.find(o=>o.h.cl==='yes')||options[0]
  el('sellerTip').hidden=!pick
  if(!pick)return
@@ -179,7 +181,7 @@ if(owner && /^[a-z0-9_-]+$/i.test(repo)){
 ;(()=>{
  const website='a9503e70-2766-4980-9a4b-ddb35c0881cc'
  const loc=window.location
- if(!/^https:$/.test(loc.protocol)||!/^nakji5233\.github\.io$/i.test(loc.hostname)||!/^\/lens-notes\/((?:index|lens-fungus|untested-lens|lens-dust)\.html)?$/.test(loc.pathname))return
+ if(!/^https:$/.test(loc.protocol)||!/^nakji5233\.github\.io$/i.test(loc.hostname)||!/^\/lens-notes\/((?:index|lens-fungus|untested-lens|lens-dust|lens-haze|japanese-lens-grades)\.html)?$/.test(loc.pathname))return
  const panel=el('stats'),status=el('statinfo')
  panel.hidden=false
  let allowed=false,asked=false,fromReddit=false
