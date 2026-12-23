@@ -1,0 +1,96 @@
+name: Lens Notes site checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check sitemap, navigation, sales links and scripts offline
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urljoin, urldefrag
+          import xml.etree.ElementTree as ET
+          import subprocess
+
+          base = "https://nakji5233.github.io/lens-notes/"
+          product = "https://bigup.gumroad.com/l/japanese-lens-kit"
+          pdf = "LensNotes-Preview.pdf"
+          required = {"", "lens-fungus.html", "untested-lens.html", "lens-dust.html",
+                      "lens-haze.html", "japanese-lens-grades.html"}
+
+          class Page(HTMLParser):
+              def __init__(self, source):
+                  super().__init__()
+                  self.ids, self.links, self.canonical, self.scripts = {}, [], [], []
+                  self.inline = False
+                  self.feed(source)
+                  self.close()
+
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if "id" in a:
+                      self.ids[a["id"]] = a
+                  if tag == "a" and a.get("href"):
+                      self.links.append(a["href"])
+                  if tag == "link" and a.get("rel") == "canonical":
+                      self.canonical.append(a.get("href"))
+                  if tag == "script":
+                      self.inline = not a.get("src") and a.get("type", "") in ("", "text/javascript", "module")
+
+              def handle_data(self, data):
+                  if self.inline:
+                      self.scripts.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == "script":
+                      self.inline = False
+
+          urls = [e.text for e in ET.parse("sitemap.xml").findall(".//{*}loc")]
+          assert len(set(urls)) == len(urls), "Duplicate sitemap entry"
+          assert {base + p for p in required} <= set(urls), "Missing baseline page"
+          data = Path(pdf).read_bytes()
+          assert data.startswith(b"%PDF-") and b"%%EOF" in data[-1024:], "Invalid sample PDF"
+          pages = {}
+          for url in urls:
+              name = url.removeprefix(base) or "index.html"
+              assert url.startswith(base) and name.endswith(".html") and "/" not in name, url
+              page = pages[url] = Page(Path(name).read_text(encoding="utf-8"))
+              assert page.canonical == [url], (name, "canonical")
+              for key in ("kitbuy", "kitpreview", "a", "b", "yesstats", "nostats"):
+                  assert key in page.ids, (name, key)
+              assert page.ids["kitbuy"].get("href") == product, (name, "product")
+              assert page.ids["kitpreview"].get("href") == pdf, (name, "sample")
+              js = "\n".join(page.scripts)
+              for marker in ("allowed=false", "if(!allowed)return", "tool_used", "listing_analyzed", "kit_preview", "kit_click"):
+                  assert marker in js, (name, marker)
+              for script in page.scripts:
+                  subprocess.run(["node", "--check", "-"], input=script, text=True, check=True)
+              print("OK", name)
+
+          for url, page in pages.items():
+              targets = set()
+              for href in page.links:
+                  dest, fragment = urldefrag(urljoin(url, href))
+                  if dest == base + "index.html":
+                      dest = base
+                  if dest == base + pdf or not dest.startswith(base):
+                      continue
+                  assert dest in pages, (url, "unlisted link", href)
+                  assert not fragment or fragment in pages[dest].ids, (url, "fragment", href)
+                  targets.add(dest)
+              if url == base:
+                  assert set(pages) - {base} <= targets, "Guide missing from home"
+              else:
+                  assert base in targets, (url, "missing home link")
+          print("Checked", len(pages), "pages and PDF")
+          PY
