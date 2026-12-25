@@ -128,7 +128,7 @@ function analyze(s){
  rules.forEach(([pattern,name,tip],i)=>{
  if(!new RegExp(pattern).test(line))return
  const relevant=states.filter(([n])=>n===i)
- const cl=relevant.length===1?relevant[0][1]:''
+ const cl=relevant.length===1&&(i>=6||line.match(new RegExp(pattern,'g')).length===1)?relevant[0][1]:''
  const status=cl==='no'?'Seller reports none':!cl?'Check context':i<6?'Seller reports presence':['Untested','Junk / parts','Check return terms','As is'][i-6]
  out.push({name,tip,line:original,status,cl})
  })
